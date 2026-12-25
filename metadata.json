@@ -1,0 +1,6 @@
+{
+  "name": "Manifold",
+  "description": "Send invoices, track jobs, and take card payments from your truck in 30 seconds. Founding Member waitlist for plumbers, electricians, and independent contractors.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

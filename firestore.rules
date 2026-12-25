@@ -1,0 +1,114 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidHash(id) {
+      return id is string && id.size() == 64 && id.matches('^[a-f0-9]{64}$');
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        (
+          request.auth.token.email_verified == true &&
+          request.auth.token.email == 'sultan.yusif.business@gmail.com'
+        ) ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidTrade(trade) {
+      return trade in [
+        'Plumbing',
+        'Electrical',
+        'HVAC',
+        'General Contracting',
+        'Roofing & Exterior',
+        'Other Trade'
+      ];
+    }
+
+    function isValidWaitlistMeta(data) {
+      return data.keys().hasAll(['totalSeats', 'claimedSeats', 'lastEntryHash', 'updatedAt'])
+        && data.keys().hasOnly(['totalSeats', 'claimedSeats', 'lastEntryHash', 'updatedAt'])
+        && data.totalSeats is int && data.totalSeats == 100
+        && data.claimedSeats is int && data.claimedSeats >= 1 && data.claimedSeats <= 100
+        && isValidHash(data.lastEntryHash)
+        && data.updatedAt == request.time;
+    }
+
+    function isValidWaitlistEntry(data) {
+      return data.keys().hasAll(['name', 'email', 'trade', 'seatNumber', 'createdAt'])
+        && data.keys().hasOnly(['name', 'email', 'trade', 'seatNumber', 'createdAt'])
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 80
+        && data.email is string && data.email.size() >= 5 && data.email.size() <= 160
+        && data.email.matches('^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$')
+        && data.trade is string && isValidTrade(data.trade)
+        && data.seatNumber is int && data.seatNumber >= 1 && data.seatNumber <= 100
+        && data.createdAt == request.time;
+    }
+
+    // Singleton public seat counter (/waitlist_meta/founding)
+    match /waitlist_meta/{metaId} {
+      allow get: if isValidId(metaId) && metaId == 'founding';
+      allow list: if false;
+
+      allow create: if isValidId(metaId)
+        && metaId == 'founding'
+        && isValidWaitlistMeta(incoming())
+        && incoming().claimedSeats == 1
+        && !exists(/databases/$(database)/documents/waitlist_entries/$(incoming().lastEntryHash))
+        && existsAfter(/databases/$(database)/documents/waitlist_entries/$(incoming().lastEntryHash));
+
+      allow update: if isValidId(metaId)
+        && metaId == 'founding'
+        && isValidWaitlistMeta(incoming())
+        && incoming().diff(existing()).affectedKeys().hasOnly(['claimedSeats', 'lastEntryHash', 'updatedAt'])
+        && incoming().totalSeats == existing().totalSeats
+        && incoming().claimedSeats == existing().claimedSeats + 1
+        && incoming().claimedSeats <= existing().totalSeats
+        && !exists(/databases/$(database)/documents/waitlist_entries/$(incoming().lastEntryHash))
+        && existsAfter(/databases/$(database)/documents/waitlist_entries/$(incoming().lastEntryHash));
+
+      allow delete: if false;
+    }
+
+    // Waitlist signup records (contains PII: read strictly restricted to verified owner/admin)
+    match /waitlist_entries/{entryId} {
+      allow get: if isValidHash(entryId) && isAdmin();
+      allow list: if isAdmin();
+
+      allow create: if isValidHash(entryId)
+        && isValidWaitlistEntry(incoming())
+        && getAfter(/databases/$(database)/documents/waitlist_meta/founding).data.lastEntryHash == entryId
+        && getAfter(/databases/$(database)/documents/waitlist_meta/founding).data.claimedSeats == incoming().seatNumber;
+
+      allow update, delete: if false;
+    }
+
+    // Admin membership markers (managed outside client SDK)
+    match /admins/{adminId} {
+      allow get: if isValidId(adminId) && isSignedIn() && request.auth.uid == adminId;
+      allow list, create, update, delete: if false;
+    }
+  }
+}

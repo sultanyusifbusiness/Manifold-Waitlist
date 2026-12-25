@@ -1,0 +1,101 @@
+{
+  "entities": {
+    "WaitlistMeta": {
+      "title": "WaitlistMeta",
+      "description": "Public aggregate seat counter for the Manifold Founding Member waitlist.",
+      "type": "object",
+      "properties": {
+        "totalSeats": {
+          "type": "integer",
+          "description": "Maximum number of Founding Member seats available (fixed at 100)."
+        },
+        "claimedSeats": {
+          "type": "integer",
+          "description": "Total number of Founding Member seats currently claimed."
+        },
+        "lastEntryHash": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64,
+          "pattern": "^[a-f0-9]{64}$",
+          "description": "SHA-256 hex identifier of the most recently created waitlist entry for atomic verification."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest seat claim."
+        }
+      },
+      "required": ["totalSeats", "claimedSeats", "lastEntryHash", "updatedAt"]
+    },
+    "WaitlistEntry": {
+      "title": "WaitlistEntry",
+      "description": "Private Founding Member reservation record keyed by the SHA-256 hash of the normalized email address.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Contractor full name."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 5,
+          "maxLength": 160,
+          "pattern": "^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$",
+          "description": "Contractor email address for Google Play launch notification."
+        },
+        "trade": {
+          "type": "string",
+          "enum": [
+            "Plumbing",
+            "Electrical",
+            "HVAC",
+            "General Contracting",
+            "Roofing & Exterior",
+            "Other Trade"
+          ],
+          "description": "Primary trade selected on signup."
+        },
+        "seatNumber": {
+          "type": "integer",
+          "description": "Reserved Founding Member seat number between 1 and 100."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the seat was claimed."
+        }
+      },
+      "required": ["name", "email", "trade", "seatNumber", "createdAt"]
+    },
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Registry document identifying authorized waitlist administrators.",
+      "type": "object",
+      "properties": {
+        "role": {
+          "type": "string",
+          "enum": ["admin"]
+        }
+      },
+      "required": ["role"]
+    }
+  },
+  "firestore": {
+    "/waitlist_meta/{metaId}": {
+      "schema": { "$ref": "WaitlistMeta" },
+      "description": "Singleton counter document at /waitlist_meta/founding holding aggregate seat availability."
+    },
+    "/waitlist_entries/{entryId}": {
+      "schema": { "$ref": "WaitlistEntry" },
+      "description": "Waitlist signup records containing PII, strictly restricted to admin reads and atomic public creation."
+    },
+    "/admins/{adminId}": {
+      "schema": { "$ref": "AdminUser" },
+      "description": "Read-only admin membership markers managed outside the client."
+    }
+  }
+}
