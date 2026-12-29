@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { onAuthStateChanged } from 'firebase/auth';
+import { Analytics } from '@vercel/analytics/react';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { OwnerDrawer } from './components/OwnerDrawer';
 import { WaitlistForm } from './components/WaitlistForm';
@@ -183,6 +184,7 @@ export default function App() {
   return (
     <ErrorBoundary>
       <ManifoldPage />
+      <Analytics />
     </ErrorBoundary>
   );
 }
