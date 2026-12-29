@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
+import { onAuthStateChanged } from 'firebase/auth';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { OwnerDrawer } from './components/OwnerDrawer';
 import { WaitlistForm } from './components/WaitlistForm';
-import { testConnection } from './lib/firebase';
+import { auth, OWNER_ADMIN_EMAIL, testConnection } from './lib/firebase';
 import {
   fetchWaitlistMeta,
   loadSavedReceipt,
@@ -10,6 +11,10 @@ import {
   WaitlistMetaState,
   WaitlistReceipt,
 } from './lib/waitlist';
+
+function isOwnerHash(): boolean {
+  return window.location.hash.toLowerCase() === '#owner';
+}
 
 function ManifoldPage() {
   const [meta, setMeta] = useState<WaitlistMetaState>({
@@ -21,9 +26,27 @@ function ManifoldPage() {
   const [loadingMeta, setLoadingMeta] = useState(true);
   const [metaError, setMetaError] = useState<string | null>(null);
   const [receipt, setReceipt] = useState<WaitlistReceipt | null>(() => loadSavedReceipt());
-  const [ownerDrawerOpen, setOwnerDrawerOpen] = useState(false);
+  const [ownerDrawerOpen, setOwnerDrawerOpen] = useState<boolean>(() => isOwnerHash());
+  const [isVerifiedOwner, setIsVerifiedOwner] = useState(false);
 
   const emailInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    const unsubscribe = onAuthStateChanged(auth, (user) => {
+      setIsVerifiedOwner(Boolean(user && user.emailVerified && user.email === OWNER_ADMIN_EMAIL));
+    });
+    return unsubscribe;
+  }, []);
+
+  useEffect(() => {
+    function handleHashChange() {
+      if (isOwnerHash()) {
+        setOwnerDrawerOpen(true);
+      }
+    }
+    window.addEventListener('hashchange', handleHashChange);
+    return () => window.removeEventListener('hashchange', handleHashChange);
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -53,6 +76,13 @@ function ManifoldPage() {
     };
   }, []);
 
+  function handleCloseOwnerDrawer() {
+    setOwnerDrawerOpen(false);
+    if (isOwnerHash()) {
+      window.history.replaceState(null, '', window.location.pathname + window.location.search);
+    }
+  }
+
   return (
     <div className="min-h-screen bg-[#F4F6F8] text-[#0F172A] flex flex-col">
       <header className="h-16 border-b border-[#E2E6EA] bg-[#F4F6F8]">
@@ -61,13 +91,15 @@ function ManifoldPage() {
             Manifold
           </span>
 
-          <button
-            type="button"
-            onClick={() => setOwnerDrawerOpen(true)}
-            className="text-sm font-medium text-[#475569] hover:text-[#0F172A] transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C2410C]"
-          >
-            Owner sign-in
-          </button>
+          {isVerifiedOwner && (
+            <button
+              type="button"
+              onClick={() => setOwnerDrawerOpen(true)}
+              className="text-sm font-medium text-[#475569] hover:text-[#0F172A] transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C2410C]"
+            >
+              View waitlist
+            </button>
+          )}
         </div>
       </header>
 
@@ -142,7 +174,7 @@ function ManifoldPage() {
         </div>
       </footer>
 
-      <OwnerDrawer open={ownerDrawerOpen} onClose={() => setOwnerDrawerOpen(false)} />
+      <OwnerDrawer open={ownerDrawerOpen} onClose={handleCloseOwnerDrawer} />
     </div>
   );
 }
